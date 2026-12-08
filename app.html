@@ -16,16 +16,38 @@
   </button>
   <div class="brand">Velora AI</div>
 
-  <aside id="side" aria-hidden="true">
-    <button type="button" id="logout" tabindex="-1">Log out</button>
+  <aside id="side" inert>
+    <div>
+      <button type="button" class="item" id="new">New chat</button>
+      <button type="button" class="item" id="conn-btn" aria-expanded="false">Connectors</button>
+      <div class="sub" id="conn" hidden>
+        <div class="row"><span>YouTube</span><button type="button" class="mini" data-c="youtube">Connect</button></div>
+        <div class="row"><span>Instagram</span><button type="button" class="mini" data-c="instagram">Connect</button></div>
+      </div>
+      <button type="button" class="item" id="agenda-btn">Agenda</button>
+      <button type="button" class="item" id="hist-btn" aria-expanded="false">History</button>
+      <div class="sub" id="hist" hidden></div>
+    </div>
+    <button type="button" id="logout">Log out</button>
   </aside>
 
-  <main>
+  <main id="chat">
     <h1>What video do you want to make?</h1>
     <div class="box">
       <textarea id="prompt" rows="3" placeholder="Describe your video, then press Enter"></textarea>
     </div>
+    <div class="card" id="result" hidden>
+      <p class="cap">Your video is ready (demo preview). Description:</p>
+      <p class="desc" id="desc"></p>
+      <p class="cap">Accept posts it now. Decline puts it in your Agenda and it posts by itself.</p>
+      <div class="btns"><button type="button" id="accept">Accept</button><button type="button" id="decline">Decline</button></div>
+    </div>
     <p class="status" id="status" role="status"></p>
+  </main>
+
+  <main id="agenda" hidden>
+    <h1>Agenda</h1>
+    <ul class="list" id="agenda-list"></ul>
   </main>
 </div>
 <script type="module" src="app.js"></script>
