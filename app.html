@@ -4,11 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Velora AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<button type="button" id="logout" hidden>Log out</button>
-<main hidden id="page"><p>test</p></main>
+<div id="page" hidden>
+  <button type="button" class="toggle" id="toggle" aria-label="Open sidebar" aria-expanded="false" aria-controls="side">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="4"/><line x1="7.5" y1="7.5" x2="7.5" y2="12.5" stroke-linecap="round"/></svg>
+  </button>
+  <div class="brand">Velora AI</div>
+
+  <aside id="side" aria-hidden="true">
+    <button type="button" id="logout" tabindex="-1">Log out</button>
+  </aside>
+
+  <main>
+    <h1>What video do you want to make?</h1>
+    <div class="box">
+      <textarea id="prompt" rows="3" placeholder="Describe your video, then press Enter"></textarea>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </main>
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
