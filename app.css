@@ -1,13 +1,28 @@
 :root{--bg:#f9f4f1;--ink:#111;--muted:#77716c;--chip:#e9e4e0;--line:#cfc8c3}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-body{font-family:"IBM Plex Mono",monospace;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px clamp(16px,5vw,48px);border-bottom:1px solid var(--line)}
-.logo{font-weight:500;text-decoration:none;color:inherit}
-#logout{font:inherit;font-size:14px;padding:8px 16px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}
-#logout:hover{border-color:var(--ink)}
-main{flex:1;min-height:0;display:flex;flex-direction:column;width:min(720px,100%);margin:0 auto;padding:0 16px 16px}
-#chat{flex:1;overflow-y:auto;padding:24px 0;display:flex;flex-direction:column;gap:14px}
+body{font-family:"IBM Plex Mono",monospace;color:var(--ink);background:var(--bg);background-image:radial-gradient(#e3dcd7 1px,transparent 1px);background-size:6px 6px}
+#app{display:flex;height:100%}
+#toggle{position:fixed;top:14px;left:14px;z-index:30;width:38px;height:38px;font:inherit;font-size:16px;border:1px solid var(--line);background:var(--bg);color:inherit;cursor:pointer}
+#side{width:230px;flex:none;display:flex;flex-direction:column;justify-content:space-between;padding:68px 12px 14px;background:#f6f1ee;border-right:1px solid var(--line);transition:margin-left .2s}
+#app.closed #side{margin-left:-231px}
+#side nav{display:flex;flex-direction:column;gap:4px}
+#side button{font:inherit;font-size:14px;text-align:left;padding:10px 14px;border:1px solid transparent;background:none;color:inherit;cursor:pointer}
+#side nav button:hover,#side nav button[aria-current]{background:var(--chip);border-color:var(--line)}
+#logout{border-color:var(--line)!important}
+#logout:hover{border-color:var(--ink)!important}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+section{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:110px 20px 24px;overflow-y:auto}
+#v-chat{padding:60px 20px 20px;overflow:hidden}
+h1{font-family:"Instrument Serif",serif;font-weight:400;letter-spacing:-.045em;line-height:.95;font-size:clamp(38px,6vw,64px);color:var(--muted);text-align:center;margin-bottom:26px}
+.list{width:min(640px,100%);display:flex;flex-direction:column;gap:10px}
+.panel{border:1px solid var(--line);background:var(--bg);padding:14px 18px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+.panel.row{justify-content:space-between}
+#chat{flex:1;min-height:0;width:min(720px,100%);overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:14px}
+.dock{width:min(720px,100%)}
+.home{justify-content:center}
+.home #chat{display:none}
+#v-chat:not(.home) h1{display:none}
 .msg{max-width:88%;padding:10px 14px;font-size:14px;line-height:1.6;white-space:pre-wrap}
 .msg.user{align-self:flex-end;background:var(--chip)}
 .msg.ai{align-self:flex-start;padding-left:0}
@@ -30,3 +45,5 @@ input[type=datetime-local]{font:inherit;font-size:14px;padding:10px;border:1px s
 .send{font:inherit;width:38px;height:38px;border:0;background:var(--ink);color:#fff;cursor:pointer}
 [hidden]{display:none!important}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:760px){#side{position:fixed;inset:0 auto 0 0;z-index:20}}
+@media(prefers-reduced-motion:reduce){#side{transition:none}}
