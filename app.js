@@ -1,204 +1,180 @@
-import { onAuthStateChanged, signOut, GoogleAuthProvider, linkWithPopup, reauthenticateWithPopup } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { configured, auth } from "./auth.js";
-import { fbAppId } from "./connect-config.js";
 
-var $ = function (id) { return document.getElementById(id); };
-var side = $("side"), toggle = $("toggle"), state = null, key = "", current = null, me = null;
-var fbReady = null;
+// DEMO = true: everything works with fake data (no real video, nothing is posted).
+// DEMO = false: calls your own backend at /api/video, /api/description and /api/publish.
+const DEMO = true;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function load() {
-  try { state = JSON.parse(localStorage.getItem(key)); } catch (e) {}
-  if (!state) state = { history: [], agenda: [] };
+async function call(path, body) {
+  const token = await auth.currentUser.getIdToken(); // the server must verify this token
+  const res = await fetch("/api/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Request failed");
+  return res.json();
 }
-function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {} }
+
+const api = {
+  async video(brief) {
+    if (DEMO) { await sleep(3000); return { url: "" }; }
+    return call("video", brief); // -> { url }
+  },
+  async description(brief) {
+    if (DEMO) { await sleep(800); return "Made with Velora AI: " + brief.idea + "\n\n#shorts #ai #video"; }
+    return (await call("description", brief)).description;
+  },
+  async publish(p) { // p = { platforms, description, videoUrl, scheduledAt|null }
+    if (DEMO) { await sleep(1200); return { ok: true }; }
+    return call("publish", p);
+  }
+};
+
+const QUESTIONS = [
+  { key: "style", q: "Which style do you want?", opts: ["Cinematic", "Clean and modern", "Hand-drawn"] },
+  { key: "length", q: "How long should the video be?", opts: ["15 seconds", "30 seconds", "60 seconds"] },
+  { key: "platform", q: "Where do you want to post it?", opts: ["YouTube", "Instagram", "Both"] }
+];
+
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), input = $("input");
+let mode = "idea", brief = {}, qi = 0, curCard = null, videoUrl = "";
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function push(node) { chat.append(node); chat.scrollTop = chat.scrollHeight; return node; }
+function say(who, text) { return push(el("div", "msg " + who, text)); }
+function btn(label, cls, fn) { var b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; }
+function lock(card, on) { card.querySelectorAll("button,input").forEach(function (x) { x.disabled = on; }); }
+
+function platforms() {
+  var p = (brief.platform || "").toLowerCase();
+  var yt = p.includes("you") || p.includes("both"), ig = p.includes("insta") || p.includes("both");
+  if (!yt && !ig) yt = ig = true;
+  return [yt && "YouTube", ig && "Instagram"].filter(Boolean);
+}
+
+function ask() {
+  var q = QUESTIONS[qi]; mode = "answer";
+  curCard = el("div", "card");
+  curCard.append(el("h3", null, q.q));
+  q.opts.forEach(function (o) { var c = curCard; c.append(btn(o, "opt", function () { answer(o, c); })); });
+  curCard.append(el("p", "hint", "Or type your own answer below."));
+  push(curCard);
+}
+
+function answer(value, card) {
+  if (mode !== "answer") return;
+  lock(card, true);
+  say("user", value);
+  brief[QUESTIONS[qi].key] = value;
+  if (++qi < QUESTIONS.length) setTimeout(ask, 300); else make();
+}
+
+async function make() {
+  mode = "busy";
+  var steps = ["Writing script", "Generating video", "Final check"];
+  var c = el("div", "card"); c.append(el("h3", null, "Making your video"));
+  var lines = steps.map(function (s) { return c.appendChild(el("p", "step", "○ " + s)); });
+  push(c);
+  var job = api.video(brief); job.catch(function () {});
+  try {
+    for (var i = 0; i < steps.length; i++) {
+      lines[i].textContent = "● " + steps[i] + "…";
+      if (i === 1) { var r = await job; videoUrl = r.url || ""; } else await sleep(1200);
+      lines[i].textContent = "✓ " + steps[i];
+    }
+    result();
+  } catch (e) {
+    say("ai", "The video could not be made: " + e.message + "\nSend your idea again to retry.");
+    mode = "idea"; brief = {}; qi = 0;
+  }
+}
+
+function result() {
+  mode = "review";
+  var c = el("div", "card"); c.append(el("h3", null, "Your video is ready"));
+  if (videoUrl) { var v = el("video", "preview"); v.src = videoUrl; v.controls = true; c.append(v); }
+  else c.append(el("div", "preview", "Demo preview\nConnect a video API to see the real video"));
+  c.append(el("p", "hint", "Posts to: " + platforms().join(" + ")));
+
+  var when = el("input"); when.type = "datetime-local";
+  when.min = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  var sched = el("div", "row"); sched.hidden = true;
+  sched.append(when, btn("Confirm schedule", "btn", function () {
+    if (!when.value || new Date(when.value) <= new Date()) { say("ai", "Pick a date and time in the future."); return; }
+    publish(c, new Date(when.value).toISOString());
+  }));
+
+  var row = el("div", "row");
+  row.append(
+    btn("Accept and post now", "btn", function () { publish(c, null); }),
+    btn("Schedule", "btn alt", function () { sched.hidden = !sched.hidden; }),
+    btn("Deny", "btn alt", function () {
+      lock(c, true); say("user", "Deny");
+      say("ai", "What should I change? Describe it and I will make a new version.");
+      mode = "changes";
+    })
+  );
+  c.append(row, sched);
+  push(c);
+}
+
+async function publish(c, at) {
+  lock(c, true); mode = "busy";
+  var out = say("ai", "Writing the description…");
+  try {
+    var description = await api.description(brief);
+    var pl = platforms();
+    out.textContent = at ? "Scheduling…" : "Posting…";
+    await api.publish({ platforms: pl, description: description, videoUrl: videoUrl, scheduledAt: at });
+    out.textContent = (at ? "Scheduled for " + new Date(at).toLocaleString() + " on " : "Posted to ") +
+      pl.join(" and ") + ".\n\nDescription:\n" + description;
+    say("ai", "Type a new idea to make another video.");
+    mode = "idea"; brief = {}; qi = 0;
+  } catch (e) {
+    out.textContent = "Could not post: " + e.message;
+    lock(c, false); mode = "review";
+  }
+}
+
+$("composer").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var t = input.value.trim();
+  if (!t) return;
+  if (mode === "idea") {
+    input.value = ""; brief = { idea: t }; qi = 0;
+    say("user", t);
+    say("ai", "Got it. A few quick questions first.");
+    setTimeout(ask, 500);
+  } else if (mode === "answer") {
+    input.value = ""; answer(t, curCard);
+  } else if (mode === "changes") {
+    input.value = ""; say("user", t); brief.feedback = t; make();
+  }
+  input.style.height = "auto";
+});
+input.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
 
 if (!configured) {
   location.replace("login.html");
 } else {
   onAuthStateChanged(auth, function (user) {
     if (!user) { location.replace("login.html"); return; }
-    me = user; key = "velora:" + user.uid;
-    load(); renderAll();
+    if ($("page").hidden) say("ai", "Describe the video you want and press Enter.");
     $("page").hidden = false;
-    if (fbAppId.indexOf("PASTE") === -1) loadFB().catch(function () {});
-    setInterval(tick, 30000); tick();
+    $("logout").hidden = false;
   });
-}
-
-function setSide(open) {
-  side.classList.toggle("open", open);
-  side.inert = !open;
-  toggle.setAttribute("aria-expanded", String(open));
-  toggle.setAttribute("aria-label", open ? "Close sidebar" : "Open sidebar");
-}
-toggle.addEventListener("click", function () { setSide(!side.classList.contains("open")); });
-document.addEventListener("keydown", function (e) { if (e.key === "Escape") setSide(false); });
-$("logout").addEventListener("click", function () {
-  try { sessionStorage.removeItem("velora:conn"); } catch (e) {}
-  signOut(auth).then(function () { location.replace("login.html"); });
-});
-
-function view(name) { $("chat").hidden = name !== "chat"; $("agenda").hidden = name !== "agenda"; }
-function say(t) { $("status").textContent = t; }
-function drop(btn, box) {
-  btn.addEventListener("click", function () { box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); });
-}
-drop($("conn-btn"), $("conn")); drop($("hist-btn"), $("hist"));
-
-$("new").addEventListener("click", function () {
-  $("prompt").value = ""; $("result").hidden = true; say(""); current = null; view("chat"); setSide(false);
-});
-$("agenda-btn").addEventListener("click", function () { renderAgenda(); view("agenda"); setSide(false); });
-
-// ---------- Connectors ----------
-var LABEL = { youtube: "YouTube", instagram: "Instagram" };
-var conn = {};
-try { conn = JSON.parse(sessionStorage.getItem("velora:conn")) || {}; } catch (e) {}
-function saveConn() { try { sessionStorage.setItem("velora:conn", JSON.stringify(conn)); } catch (e) {} }
-function platforms() {
-  return Object.keys(conn).filter(function (k) { return conn[k] && conn[k].exp > Date.now(); });
-}
-function names(list) { return list.map(function (p) { return LABEL[p]; }).join(" and "); }
-
-function connectYouTube() {
-  var p = new GoogleAuthProvider();
-  p.addScope("https://www.googleapis.com/auth/youtube.upload");
-  p.addScope("https://www.googleapis.com/auth/youtube.readonly");
-  var hasGoogle = me.providerData.some(function (x) { return x.providerId === "google.com"; });
-  var run = hasGoogle ? reauthenticateWithPopup(me, p) : linkWithPopup(me, p);
-  return run.then(function (r) {
-    var token = GoogleAuthProvider.credentialFromResult(r).accessToken;
-    return fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: "Bearer " + token } })
-      .then(function (res) { return res.json(); })
-      .then(function (d) {
-        if (!d.items || !d.items.length) throw new Error("No YouTube channel found on this Google account.");
-        conn.youtube = { name: d.items[0].snippet.title, token: token, exp: Date.now() + 55 * 60000 };
-      });
+  $("logout").addEventListener("click", function () {
+    signOut(auth).then(function () { location.replace("login.html"); });
   });
-}
-
-function loadFB() {
-  if (fbReady) return fbReady;
-  fbReady = new Promise(function (res, rej) {
-    window.fbAsyncInit = function () { FB.init({ appId: fbAppId, version: "v21.0" }); res(); };
-    var s = document.createElement("script");
-    s.src = "https://connect.facebook.net/en_US/sdk.js"; s.async = true;
-    s.onerror = function () { rej(new Error("Could not load Facebook.")); };
-    document.head.appendChild(s);
-  });
-  return fbReady;
-}
-
-function connectInstagram() {
-  if (fbAppId.indexOf("PASTE") !== -1) return Promise.reject(new Error("Add your Facebook App ID in connect-config.js first."));
-  if (!window.FB || !window.FB.login) return Promise.reject(new Error("Facebook is still loading. Try again in a moment."));
-  return new Promise(function (res, rej) {
-    FB.login(function (r) {
-      if (r.authResponse) res(r.authResponse.accessToken); else rej(new Error("Facebook login was cancelled."));
-    }, { scope: "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement" });
-  }).then(function (token) {
-    return fetch("https://graph.facebook.com/v21.0/me/accounts?fields=name,instagram_business_account{id,username}&access_token=" + encodeURIComponent(token))
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        var page = (d.data || []).filter(function (x) { return x.instagram_business_account; })[0];
-        if (!page) throw new Error("No Instagram professional account is linked to your Facebook Pages.");
-        var ig = page.instagram_business_account;
-        conn.instagram = { name: "@" + ig.username, id: ig.id, token: token, exp: Date.now() + 55 * 60000 };
-      });
-  });
-}
-
-document.querySelectorAll("[data-c]").forEach(function (b) {
-  b.addEventListener("click", function () {
-    var c = b.dataset.c;
-    view("chat");
-    if (conn[c]) { delete conn[c]; saveConn(); renderConn(); say(LABEL[c] + " disconnected."); return; }
-    say("Connecting to " + LABEL[c] + "…");
-    (c === "youtube" ? connectYouTube() : connectInstagram())
-      .then(function () { saveConn(); renderConn(); say("Connected to " + LABEL[c] + " as " + conn[c].name + "."); })
-      .catch(function (e) { say("Could not connect: " + (e.message || e.code)); });
-  });
-});
-function renderConn() {
-  var on = platforms();
-  document.querySelectorAll("[data-c]").forEach(function (b) {
-    var c = b.dataset.c, ok = on.indexOf(c) > -1;
-    b.textContent = ok ? "Disconnect" : "Connect"; b.classList.toggle("on", ok);
-    b.parentNode.firstElementChild.textContent = LABEL[c] + (ok ? " — " + conn[c].name : "");
-  });
-}
-
-// ---------- History ----------
-function renderHistory() {
-  var box = $("hist"); box.innerHTML = "";
-  if (!state.history.length) { box.innerHTML = '<p class="cap">No chats yet.</p>'; return; }
-  state.history.slice().reverse().forEach(function (h) {
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "hbtn";
-    b.textContent = h.prompt.slice(0, 32) + (h.prompt.length > 32 ? "…" : "") + " (" + h.status + ")";
-    b.addEventListener("click", function () { $("prompt").value = h.prompt; $("result").hidden = true; view("chat"); setSide(false); });
-    box.appendChild(b);
-  });
-}
-
-// ---------- Agenda ----------
-function renderAgenda() {
-  var ul = $("agenda-list"); ul.innerHTML = "";
-  if (!state.agenda.length) { ul.innerHTML = "<li>Nothing planned yet. Declined videos show up here and post by themselves.</li>"; return; }
-  state.agenda.slice().reverse().forEach(function (a) {
-    var li = document.createElement("li");
-    li.innerHTML = "<b></b><br><span></span><br><span></span>";
-    li.children[0].textContent = new Date(a.when).toLocaleString() + " — " + a.status;
-    li.children[2].textContent = "To: " + names(a.platforms);
-    li.children[4].textContent = a.desc;
-    ul.appendChild(li);
-  });
-}
-function renderAll() { renderConn(); renderHistory(); renderAgenda(); }
-
-// ---------- Demo video + posting ----------
-// Placeholder description made from the prompt. Replace with an AI call on a server later.
-function describe(p) { return "A short video: " + p + "\n\n#velora #aivideo"; }
-// TODO: upload the real video to YouTube / Instagram here (needs a server and a real video file).
-function publish(item) { return true; }
-
-$("prompt").addEventListener("keydown", function (e) {
-  if (e.key !== "Enter" || e.shiftKey) return;
-  e.preventDefault();
-  var p = this.value.trim(); if (!p) return;
-  current = { id: Date.now(), prompt: p, desc: describe(p), status: "ready" };
-  state.history.push(current); save(); renderHistory();
-  $("desc").textContent = current.desc; $("result").hidden = false; say("");
-});
-
-function guard() {
-  if (!platforms().length) { say("Connect YouTube or Instagram first (sidebar > Connectors)."); return false; }
-  return true;
-}
-$("accept").addEventListener("click", function () {
-  if (!current || !guard()) return;
-  if (publish(current)) {
-    current.status = "posted"; save(); renderHistory(); $("result").hidden = true;
-    say("Posted to " + names(platforms()) + " with a description.");
-  }
-});
-$("decline").addEventListener("click", function () {
-  if (!current || !guard()) return;
-  var d = new Date(); d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0);
-  state.agenda.push({ id: current.id, desc: current.desc, platforms: platforms(), when: d.getTime(), status: "scheduled" });
-  current.status = "scheduled"; save(); renderHistory(); renderAgenda(); $("result").hidden = true;
-  say("Added to your Agenda. It posts by itself on " + d.toLocaleString() + ".");
-});
-
-// Posts planned items by themselves (only while the page is open)
-function tick() {
-  var changed = false;
-  state.agenda.forEach(function (a) {
-    if (a.status === "scheduled" && a.when <= Date.now() && publish(a)) {
-      a.status = "posted"; changed = true;
-      state.history.forEach(function (h) { if (h.id === a.id) h.status = "posted"; });
-    }
-  });
-  if (changed) { save(); renderAgenda(); renderHistory(); }
-  renderConn();
 }
