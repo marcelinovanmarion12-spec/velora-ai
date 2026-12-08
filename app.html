@@ -10,17 +10,33 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <a class="logo" href="app.html">VELORA AI</a>
-  <button type="button" id="logout" hidden>Log out</button>
-</header>
-<main hidden id="page">
-  <div id="chat" aria-live="polite"></div>
-  <form id="composer">
-    <textarea id="input" rows="1" placeholder="Describe your video idea and press Enter" aria-label="Your message"></textarea>
-    <button class="send" aria-label="Send">↑</button>
-  </form>
-</main>
+<div id="app" hidden>
+  <button type="button" id="toggle" aria-label="Show or hide menu" aria-expanded="true">☰</button>
+  <aside id="side">
+    <nav>
+      <button type="button" id="newchat" data-view="chat">New chat</button>
+      <button type="button" data-view="connectors">Connectors</button>
+      <button type="button" data-view="agenda">Agenda</button>
+      <button type="button" data-view="history">History</button>
+    </nav>
+    <button type="button" id="logout">Log out</button>
+  </aside>
+  <main>
+    <section id="v-chat" class="home">
+      <div id="chat" aria-live="polite"></div>
+      <div class="dock">
+        <h1>What needs to be made?</h1>
+        <form id="composer">
+          <textarea id="input" rows="1" placeholder="Describe your video idea and press Enter" aria-label="Your message"></textarea>
+          <button class="send" aria-label="Send">↑</button>
+        </form>
+      </div>
+    </section>
+    <section id="v-connectors" hidden><h1>Connectors</h1><div id="conn" class="list"></div></section>
+    <section id="v-agenda" hidden><h1>Agenda</h1><div id="agenda" class="list"></div></section>
+    <section id="v-history" hidden><h1>History</h1><div id="history" class="list"></div></section>
+  </main>
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
