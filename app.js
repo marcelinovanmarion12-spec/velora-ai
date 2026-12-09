@@ -60,7 +60,7 @@ function renderHistory() {
 }
 
 // ---------- Chat ----------
-function clean(t) { return t.replace(/\n?PLAN:\s*\{[\s\S]*\}\s*$/, "").trim(); }
+function clean(t) { return t.replace(/\n?PLAN:[\s\S]*$/, "").trim(); }
 function bubble(role, text) {
   var d = document.createElement("div");
   if (role === "user") {
@@ -102,6 +102,11 @@ function show(c) {
   }
   panel(c);
 }
+function parsePlan(t) {
+  var i = t.indexOf("PLAN:"); if (i < 0) return null;
+  var m = t.slice(i).match(/\{[\s\S]*\}/); if (!m) return null;
+  try { var p = JSON.parse(m[0]); return p.title ? p : null; } catch (e) { return null; }
+}
 async function send(text) {
   if (busy) return; busy = true; say("");
   var c = cur && find(cur), fresh = false;
@@ -115,8 +120,8 @@ async function send(text) {
     var d = await r.json();
     if (!r.ok) throw new Error(d.error || "Request failed.");
     c.messages.push({ role: "assistant", content: d.text });
-    var m = d.text.match(/PLAN:\s*(\{[\s\S]*\})\s*$/);
-    if (m) { try { c.plan = JSON.parse(m[1]); if (c.plan.title) c.title = String(c.plan.title).slice(0, 60); } catch (e) {} }
+    var plan = parsePlan(d.text);
+    if (plan) { c.plan = plan; c.title = String(plan.title).slice(0, 60); }
     save(); show(c); renderHistory();
   } catch (e) {
     c.messages.pop();
