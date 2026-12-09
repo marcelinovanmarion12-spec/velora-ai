@@ -32,7 +32,25 @@
   <main id="chat">
     <h1 id="hero">What video do you want to make?</h1>
     <div id="thread"></div>
+    <section class="card" id="panel" hidden></section>
     <div class="box">
+      <div class="bar"><label for="style">Style</label>
+        <select id="style">
+          <optgroup label="Core styles">
+            <option>Cinematic &amp; Film</option>
+            <option>Realistic &amp; Photography</option>
+            <option>Animation &amp; Cartoon</option>
+            <option>Digital &amp; Futuristic</option>
+            <option>Artistic &amp; Creative</option>
+            <option>Social Media &amp; Modern Content</option>
+          </optgroup>
+          <optgroup label="More styles">
+            <option>Gaming Styles</option>
+            <option>AI Styles</option>
+            <option>Viral &amp; Internet Styles</option>
+            <option>3D &amp; Character Styles</option>
+          </optgroup>
+        </select></div>
       <textarea id="prompt" rows="2" placeholder="Describe your video, then press Enter"></textarea>
     </div>
     <p class="status" id="status" role="status"></p>
