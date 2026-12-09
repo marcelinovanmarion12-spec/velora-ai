@@ -13,7 +13,9 @@ module.exports = async (req, res) => {
   if (allowed.length && allowed.indexOf((user.email || "").toLowerCase()) === -1)
     return res.status(403).json({ error: "Video creation is not open for this account yet." });
 
-  const H = { Authorization: "Key " + process.env.FAL_KEY, "Content-Type": "application/json" };
+  const falKey = (process.env.FAL_KEY || "").trim().replace(/^["']|["']$/g, "");
+  if (!falKey) return res.status(500).json({ error: "FAL_KEY is missing on Vercel. Add it in Settings > Environment Variables and redeploy." });
+  const H = { Authorization: "Key " + falKey, "Content-Type": "application/json" };
   const { action, plan, style, job } = req.body || {};
 
   if (action === "start") {
@@ -21,14 +23,14 @@ module.exports = async (req, res) => {
     const prompt =
       String(style || "Cinematic").slice(0, 60) + " style. " + String(plan.script).slice(0, 1200) + " " +
       (plan.avatar ? "Featuring a realistic human presenter. " : "") +
-      "Vertical video, high quality, sharp detail, smooth natural motion, cinematic lighting, no text, no watermark, no distorted faces or hands.";
+      "Vertical 9:16 video, high quality, sharp detail, smooth natural motion, cinematic lighting, no text, no watermark, no distorted faces or hands.";
     let extra = {};
     try { extra = JSON.parse(process.env.FAL_EXTRA || "{}"); } catch (e) {}
     const r = await fetch(FAL + (process.env.FAL_MODEL || "alibaba/wan-3.0/text-to-video"), {
-      method: "POST", headers: H, body: JSON.stringify(Object.assign({ prompt, aspect_ratio: "9:16" }, extra))
+      method: "POST", headers: H, body: JSON.stringify(Object.assign({ prompt }, extra))
     });
     const d = await r.json();
-    if (!r.ok) return res.status(502).json({ error: "fal: " + JSON.stringify(d.detail || d).slice(0, 300) });
+    if (!r.ok) return res.status(502).json({ error: "fal (" + r.status + "): " + JSON.stringify(d.detail || d).slice(0, 300) });
     return res.status(200).json({ status_url: d.status_url, response_url: d.response_url });
   }
 
