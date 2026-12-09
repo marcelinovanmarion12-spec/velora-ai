@@ -2,6 +2,7 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 import { configured, auth } from "./auth.js";
 import { initConnectors, clearConn } from "./connectors.js";
 import { makeVideo } from "./maker.js";
+import { makeVideo3D } from "./maker3d.js";
 
 var $ = function (id) { return document.getElementById(id); };
 var side = $("side"), toggle = $("toggle"), me = null, key = "", state = { chats: [] }, cur = null, busy = false, blobs = {}, makingId = null;
@@ -116,7 +117,7 @@ function show(c) {
   $("chat").classList.toggle("started", !!c);
   if (c) {
     c.messages.forEach(function (m) { bubble(m.role, m.role === "assistant" ? clean(m.content) : m.content); });
-    $("style").value = c.style;
+        $("style").value = c.style; $("dim").value = c.dim || "3D";
   }
   panel(c);
 }
@@ -135,12 +136,12 @@ async function api(url, body) {
 async function send(text) {
   if (busy) return; busy = true; say("");
   var c = cur && find(cur), fresh = false;
-  if (!c) { c = { id: Date.now(), title: text.slice(0, 40), style: $("style").value, messages: [], plan: null }; state.chats.push(c); fresh = true; }
-  else c.style = $("style").value;
+  if (!c) { c = { id: Date.now(), title: text.slice(0, 40), style: $("style").value, dim: $("dim").value, messages: [], plan: null }; state.chats.push(c); fresh = true; }
+  else { c.style = $("style").value; c.dim = $("dim").value; }
   c.messages.push({ role: "user", content: text }); save(); show(c); renderHistory();
   bubble("assistant", "Thinking…");
   try {
-    var d = await api("/api/chat", { messages: c.messages, style: c.style });
+    var d = await api("/api/chat", { messages: c.messages, style: c.style, dim: c.dim });
     c.messages.push({ role: "assistant", content: d.text });
     var plan = parsePlan(d.text);
     if (plan) { c.plan = plan; c.title = String(plan.title).slice(0, 60); }
@@ -165,8 +166,8 @@ async function createVideo(c) {
   if (makingId) return;
   makingId = c.id; panel(c);
   try {
-    c.style = $("style").value; save();
-    blobs[c.id] = await makeVideo(c.plan, c.style, say);
+    c.style = $("style").value; c.dim = $("dim").value; save();
+    blobs[c.id] = await (c.dim === "2D" ? makeVideo : makeVideo3D)(c.plan, c.style, say);
     say("Your video is ready.");
   } catch (e) { say("Could not make the video: " + e.message); }
   makingId = null;
