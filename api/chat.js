@@ -19,17 +19,20 @@ module.exports = async (req, res) => {
     '{"title":"...","script":"...","length":15,"avatar":false,"description":"post description with hashtags"}. ' +
     "Never claim a video was made or posted. Video generation happens after the plan.";
 
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.CLAUDE_MODEL || "claude-haiku-5-5",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
       max_tokens: 700,
-      system,
-      messages: messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 2000) }))
+      temperature: 0.7,
+      messages: [{ role: "system", content: system }].concat(
+        messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 2000) }))
+      )
     })
   });
   const d = await r.json();
+  if (r.status === 429) return res.status(429).json({ error: "The free AI limit is reached for now. Try again in a minute." });
   if (!r.ok) return res.status(502).json({ error: (d.error && d.error.message) || "AI error." });
-  res.status(200).json({ text: d.content.map((c) => c.text || "").join("") });
+  res.status(200).json({ text: d.choices[0].message.content });
 };
