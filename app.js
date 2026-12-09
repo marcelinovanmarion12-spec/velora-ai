@@ -1,9 +1,10 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { configured, auth } from "./auth.js";
 import { initConnectors, clearConn } from "./connectors.js";
+import { makeVideo } from "./maker.js";
 
 var $ = function (id) { return document.getElementById(id); };
-var side = $("side"), toggle = $("toggle"), me = null, key = "", state = { chats: [] }, cur = null, busy = false, polling = {};
+var side = $("side"), toggle = $("toggle"), me = null, key = "", state = { chats: [] }, cur = null, busy = false, blobs = {}, makingId = null;
 
 function load() { try { state = JSON.parse(localStorage.getItem(key)) || { chats: [] }; } catch (e) {} if (!state.chats) state.chats = []; }
 function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {} }
@@ -52,6 +53,7 @@ function renderHistory() {
     d.addEventListener("click", function () {
       if (!confirm("Delete this chat?")) return;
       state.chats = state.chats.filter(function (x) { return x.id !== c.id; }); save();
+      delete blobs[c.id];
       if (cur === c.id) show(null);
       renderHistory();
     });
@@ -80,6 +82,7 @@ function btn(parent, text, cls, fn) {
   var b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = text;
   b.style.marginRight = "8px"; b.addEventListener("click", fn); parent.appendChild(b); return b;
 }
+function note(parent, text) { var n = document.createElement("p"); n.className = "cap"; n.textContent = text; parent.appendChild(n); }
 function panel(c) {
   var p = $("panel"); p.innerHTML = "";
   if (!c) { p.hidden = true; return; }
@@ -88,20 +91,22 @@ function panel(c) {
   row(p, "Style", c.style);
   if (!c.plan) { row(p, "Plan", "Waiting for your answers…"); return; }
   row(p, "Title", c.plan.title || "");
-  row(p, "Length", (c.plan.length || 15) + " seconds planned" + (c.plan.avatar ? " · with avatar" : ""));
   row(p, "Script", c.plan.script || "");
   row(p, "Description", c.plan.description || "");
   var box = document.createElement("div"); box.style.marginTop = "14px";
-  if (c.video) {
-    var v = document.createElement("video"); v.src = c.video; v.controls = true; v.playsInline = true; box.appendChild(v);
-    btn(box, "Download", "mini", function () { download(c.video, (c.plan.title || "velora-video").slice(0, 40)); });
-    btn(box, "Make another version", "mini", function () { if (confirm("Make another version? This costs money again.")) { c.video = null; save(); show(c); } });
-    var n = document.createElement("p"); n.className = "cap"; n.textContent = "Download videos you want to keep. The preview link may expire."; box.appendChild(n);
-  } else if (c.job) {
-    var w = document.createElement("p"); w.className = "cap"; w.textContent = "Creating your video… this takes a few minutes. Keep this page open."; box.appendChild(w);
+  var r = blobs[c.id];
+  if (makingId === c.id) {
+    note(box, "Making your video… keep this tab open and visible.");
+  } else if (r) {
+    var v = document.createElement("video"); v.src = r.url; v.controls = true; v.playsInline = true; box.appendChild(v);
+    var a = document.createElement("a"); a.className = "mini"; a.textContent = "Download"; a.href = r.url;
+    a.download = (c.plan.title || "velora-video").slice(0, 40) + "." + r.ext;
+    a.style.cssText = "display:inline-block;margin-right:8px;text-decoration:none;color:inherit"; box.appendChild(a);
+    btn(box, "Make another version", "mini", function () { delete blobs[c.id]; show(c); createVideo(c); });
+    note(box, "Made in your browser and not saved when you close the page. Download it to keep it.");
   } else {
-    btn(box, "Create video", "mini on", function () { makeVideo(c); });
-    var m = document.createElement("p"); m.className = "cap"; m.textContent = "Each video costs money on your video AI account."; box.appendChild(m);
+    btn(box, "Create video", "mini on", function () { createVideo(c); });
+    note(box, "Free. Made in your browser in about 20 to 60 seconds. It is a text-and-picture video, not AI footage.");
   }
   p.appendChild(box);
 }
@@ -114,12 +119,18 @@ function show(c) {
     $("style").value = c.style;
   }
   panel(c);
-  if (c && c.job && !c.video) poll(c);
 }
 function parsePlan(t) {
   var i = t.indexOf("PLAN:"); if (i < 0) return null;
   var m = t.slice(i).match(/\{[\s\S]*\}/); if (!m) return null;
   try { var p = JSON.parse(m[0]); return p.title ? p : null; } catch (e) { return null; }
+}
+async function api(url, body) {
+  var token = await me.getIdToken();
+  var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+  var d = await r.json();
+  if (!r.ok) throw new Error(d.error || "Request failed.");
+  return d;
 }
 async function send(text) {
   if (busy) return; busy = true; say("");
@@ -149,40 +160,15 @@ $("prompt").addEventListener("keydown", function (e) {
   this.value = ""; send(t);
 });
 
-// ---------- Server calls + video ----------
-async function api(url, body) {
-  var token = await me.getIdToken();
-  var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
-  var d = await r.json();
-  if (!r.ok) throw new Error(d.error || "Request failed.");
-  return d;
-}
-async function makeVideo(c) {
-  say("Starting your video…");
+// ---------- Video (made in the browser, free) ----------
+async function createVideo(c) {
+  if (makingId) return;
+  makingId = c.id; panel(c);
   try {
-    c.job = await api("/api/video", { action: "start", plan: c.plan, style: c.style });
-    save(); say(""); show(c);
-  } catch (e) { say("Could not start the video: " + e.message); }
-}
-function poll(c) {
-  if (polling[c.id]) return; polling[c.id] = true;
-  var errors = 0;
-  (async function loop() {
-    try {
-      var d = await api("/api/video", { action: "status", job: c.job });
-      if (d.status === "done") { c.video = d.url; c.job = null; save(); polling[c.id] = false; say("Your video is ready."); if (cur === c.id) show(c); return; }
-      if (d.status === "failed") { c.job = null; save(); polling[c.id] = false; say("The video failed: " + d.error); if (cur === c.id) show(c); return; }
-      errors = 0;
-    } catch (e) {
-      if (++errors > 10) { polling[c.id] = false; say("Lost the connection to the video service: " + e.message); return; }
-    }
-    setTimeout(loop, 5000);
-  })();
-}
-async function download(url, name) {
-  try {
-    var b = await (await fetch(url)).blob();
-    var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name + ".mp4"; a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-  } catch (e) { window.open(url, "_blank"); }
+    c.style = $("style").value; save();
+    blobs[c.id] = await makeVideo(c.plan, c.style, say);
+    say("Your video is ready.");
+  } catch (e) { say("Could not make the video: " + e.message); }
+  makingId = null;
+  if (cur === c.id) panel(c);
 }
