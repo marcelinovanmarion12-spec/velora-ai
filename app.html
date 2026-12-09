@@ -30,15 +30,10 @@
   </aside>
 
   <main id="chat">
-    <h1>What video do you want to make?</h1>
+    <h1 id="hero">What video do you want to make?</h1>
+    <div id="thread"></div>
     <div class="box">
-      <textarea id="prompt" rows="3" placeholder="Describe your video, then press Enter"></textarea>
-    </div>
-    <div class="card" id="result" hidden>
-      <p class="cap">Your video is ready (demo preview). Description:</p>
-      <p class="desc" id="desc"></p>
-      <p class="cap">Accept posts it now. Decline puts it in your Agenda and it posts by itself.</p>
-      <div class="btns"><button type="button" id="accept">Accept</button><button type="button" id="decline">Decline</button></div>
+      <textarea id="prompt" rows="2" placeholder="Describe your video, then press Enter"></textarea>
     </div>
     <p class="status" id="status" role="status"></p>
   </main>
