@@ -24,14 +24,28 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'KLING_API_KEY not configured. Add it in Vercel environment variables.' });
     }
 
-    // Kling AI API endpoint
+    // Enhance prompt based on style to make it look 100x better & high quality
+    let styleEnhancement = "hyper-realistic, cinematic lighting, 4k resolution, masterpiece, smooth motion";
+    
+    if (style && style.toLowerCase().includes("gaming")) {
+      styleEnhancement = "unreal engine 5 video game footage, ray tracing, 4k gaming graphics, high FPS, immersive dynamic action, cinematic game trailer";
+    } else if (style && style.toLowerCase().includes("cinematic")) {
+      styleEnhancement = "Hollywood blockbuster movie scene, anamorphic lens, dramatic lighting, photorealistic, 8k, volumetric smoke";
+    } else if (style && style.toLowerCase().includes("animation")) {
+      styleEnhancement = "high-end 3D Pixar & Disney animation style, vibrant colors, detailed textures, expressive character design";
+    } else if (style && style.toLowerCase().includes("digital")) {
+      styleEnhancement = "cyberpunk aesthetic, neon glow, futuristic sci-fi visuals, ray-traced reflections, hyper-detailed";
+    }
+
+    const enhancedPrompt = `${prompt}, ${styleEnhancement}`;
+
     const klingApiUrl = 'https://api-singapore.klingai.com/text-to-video/kling-3.0';
 
     const requestBody = {
-      prompt: prompt,
+      prompt: enhancedPrompt,
       settings: {
         resolution: '1080p',
-        aspect_ratio: '9:16', // Vertical for social media
+        aspect_ratio: '9:16', // Perfect for vertical reels/shorts
         duration: 5,
         audio: 'off'
       }
