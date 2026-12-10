@@ -21,43 +21,42 @@ export default async function handler(req, res) {
     const KLING_API_KEY = process.env.KLING_API_KEY;
 
     if (!KLING_API_KEY) {
-      return res.status(500).json({ error: 'KLING_API_KEY not configured. Add it in Vercel environment variables.' });
+      return res.status(500).json({ error: 'KLING_API_KEY not configured. Please add KLING_API_KEY in Vercel environment variables.' });
     }
 
-    // Enhance prompt based on style to make it look 100x better & high quality
-    let styleEnhancement = "hyper-realistic, cinematic lighting, 4k resolution, masterpiece, smooth motion";
-    
+    // Dynamic style & game world enhancement
+    let qualityModifiers = "photorealistic, 4k, unreal engine 5 render, ray tracing, cinematic camera angles, 60fps game footage, masterpiece";
+
     if (style && style.toLowerCase().includes("gaming")) {
-      styleEnhancement = "unreal engine 5 video game footage, ray tracing, 4k gaming graphics, high FPS, immersive dynamic action, cinematic game trailer";
+      qualityModifiers = "authentic video game gameplay footage, next-gen graphics, unreal engine 5, ray-traced reflections, high action camera tracking, ultra-detailed textures, immersive lighting";
     } else if (style && style.toLowerCase().includes("cinematic")) {
-      styleEnhancement = "Hollywood blockbuster movie scene, anamorphic lens, dramatic lighting, photorealistic, 8k, volumetric smoke";
+      qualityModifiers = "Hollywood blockbuster movie scene, anamorphic lens flare, dramatic film grading, 8k resolution, photorealistic";
     } else if (style && style.toLowerCase().includes("animation")) {
-      styleEnhancement = "high-end 3D Pixar & Disney animation style, vibrant colors, detailed textures, expressive character design";
+      qualityModifiers = "high-end 3D animated movie style, Pixar quality, vibrant colors, rich character expressions";
     } else if (style && style.toLowerCase().includes("digital")) {
-      styleEnhancement = "cyberpunk aesthetic, neon glow, futuristic sci-fi visuals, ray-traced reflections, hyper-detailed";
+      qualityModifiers = "cyberpunk futuristic aesthetic, neon glowing lights, ray-traced reflections, highly detailed sci-fi environment";
     }
 
-    const enhancedPrompt = `${prompt}, ${styleEnhancement}`;
+    // Combine user prompt with style modifiers
+    const finalPrompt = `${prompt}. Style and Quality: ${qualityModifiers}`;
 
     const klingApiUrl = 'https://api-singapore.klingai.com/text-to-video/kling-3.0';
-
-    const requestBody = {
-      prompt: enhancedPrompt,
-      settings: {
-        resolution: '1080p',
-        aspect_ratio: '9:16', // Perfect for vertical reels/shorts
-        duration: 5,
-        audio: 'off'
-      }
-    };
 
     const response = await fetch(klingApiUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${KLING_API_KEY}`,
+        'Authorization': `Bearer `+ KLING_API_KEY,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify({
+        prompt: finalPrompt,
+        settings: {
+          resolution: '1080p',
+          aspect_ratio: '9:16',
+          duration: 5,
+          audio: 'off'
+        }
+      })
     });
 
     if (!response.ok) {
@@ -69,9 +68,16 @@ export default async function handler(req, res) {
 
     const data = await response.json();
 
+    // Check if we got a valid video URL or task ID back
+    const videoUrl = data.video_url || data.output_url || data.url;
+
+    if (!videoUrl) {
+      return res.status(500).json({ error: 'Kling AI did not return a video URL. Check your API account limits.' });
+    }
+
     res.status(200).json({
       task_id: data.task_id,
-      video_url: data.video_url || data.output_url || data.url,
+      video_url: videoUrl,
     });
 
   } catch (error) {
