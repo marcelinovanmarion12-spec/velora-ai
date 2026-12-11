@@ -1,8 +1,8 @@
-// Real AI Video Generator using Kling AI API
+// Real AI Video Generator using MagicHour AI API
 export async function makeRealVideo(plan, style, say) {
-  say(`Generating high-quality ${style} video with Kling AI... (this takes 30-60 seconds)`);
+  say(`Generating high-quality ${style} video with MagicHour AI... (this takes - seconds)`);
 
-  const prompt = String(plan.script || plan.title || "gaming video").slice(0, 400);
+  const prompt = String(plan.script || plan.title || "gaming video").slice(, );
 
   // Call our Vercel serverless function
   const response = await fetch('/api/generate-video', {
@@ -23,14 +23,14 @@ export async function makeRealVideo(plan, style, say) {
   }
 
   if (!result.video_url) {
-    throw new Error('No video URL returned from Kling AI.');
+    throw new Error('No video URL returned from MagicHour AI.');
   }
 
   say("Stunning real AI video generated successfully!");
 
   return {
     url: result.video_url,
-    ext: 'mp4',
+    ext: 'mp',
     isRealVideo: true
   };
 }
